@@ -228,6 +228,13 @@ def weight_loss_benefit_tier(delta):
     else:
         return t("⚪ 轻微获益 — 减重对本患者额外疗效有限", "⚪ Modest benefit — Limited additional gain from weight loss")
 
+
+# ─────────────────────────────────────────────
+# SESSION STATE — persist predictions across reruns
+# ─────────────────────────────────────────────
+if 'predictions' not in st.session_state:
+    st.session_state.predictions = None
+
 # ─────────────────────────────────────────────
 # HEADER
 # ─────────────────────────────────────────────
@@ -394,6 +401,20 @@ if st.button(f"🔮 {t('生成预测报告', 'Generate Prediction Report')}", ty
     delta_wl  = p3 - p2
     delta_total = p3 - p1
 
+
+    # Store results in session state so save button works across reruns
+    st.session_state.predictions = dict(
+        p1=p1, p2=p2, p3=p3, tka_risk=tka_risk,
+        delta_inj=delta_inj, delta_wl=delta_wl, delta_total=delta_total,
+        patient_name=patient_name, eval_date=str(eval_date),
+        clinician=clinician, eval_timepoint=eval_timepoint,
+        age=age, sex=sex, bmi=bmi, kl_grade=kl_grade,
+        womac_baseline=womac_baseline, duration=duration,
+        alignment=alignment, crp=crp, walk_speed=walk_speed,
+        include_injection=include_injection, include_weightloss=include_weightloss,
+        hba1c_flag=hba1c_flag, depression_flag=depression_flag,
+    )
+
     st.markdown("---")
     st.markdown(f"## 📊 {t('预测结果', 'Prediction Results')}")
 
@@ -530,17 +551,29 @@ if st.button(f"🔮 {t('生成预测报告', 'Generate Prediction Report')}", ty
     import pandas as pd
     st.dataframe(pd.DataFrame(table_data), use_container_width=True, hide_index=True)
 
-    # ── SAVE TO GOOGLE SHEETS ──────────────────────────
+# ─────────────────────────────────────────────
+# SAVE + REPORT — outside calculate block, uses session_state
+# ─────────────────────────────────────────────
+if st.session_state.predictions is not None:
+    pred = st.session_state.predictions
+    p1         = pred['p1']
+    p2         = pred['p2']
+    p3         = pred['p3']
+    tka_risk   = pred['tka_risk']
+    delta_total= pred['delta_total']
+
     st.markdown("---")
     st.markdown(f"#### 💾 {t('保存至数据库', 'Save to Database')}")
 
     if st.button(t("保存本次评估记录", "Save Assessment Record"), use_container_width=True):
         row = [
-            str(patient_name), str(eval_date), str(clinician), str(eval_timepoint),
-            age, sex, bmi, kl_grade, womac_baseline, duration,
-            alignment, crp, walk_speed,
-            str(include_injection), str(include_weightloss),
-            hba1c_flag, depression_flag,
+            str(pred['patient_name']), str(pred['eval_date']),
+            str(pred['clinician']), str(pred['eval_timepoint']),
+            pred['age'], pred['sex'], pred['bmi'], pred['kl_grade'],
+            pred['womac_baseline'], pred['duration'], pred['alignment'],
+            pred['crp'], pred['walk_speed'],
+            str(pred['include_injection']), str(pred['include_weightloss']),
+            pred['hba1c_flag'], pred['depression_flag'],
             f"{p1*100:.1f}%", f"{p2*100:.1f}%", f"{p3*100:.1f}%",
             f"{tka_risk*100:.1f}%",
             str(datetime.now())
@@ -581,66 +614,55 @@ if st.button(f"🔮 {t('生成预测报告', 'Generate Prediction Report')}", ty
         try:
             sheet.append_row(row)
             st.success(t("✅ 记录已成功保存至 Google Sheets！", "✅ Record saved to Google Sheets!"))
+            st.session_state.predictions = None  # clear after save
         except Exception as e:
             st.error(f"❌ Step 6 FAILED — append_row error: {e}")
 
-    # ── EXPORT REPORT ──────────────────────────────────
+    # Download report button (also outside calculate block)
     report_txt = f"""
 KNEE OA CONSERVATIVE TREATMENT RESPONSE PREDICTOR
 Knee OA Treatment Predictor — Report Version 1.0
 Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}
 {'='*60}
 
-PATIENT: {patient_name}
-Date: {eval_date} | Clinician: {clinician} | Timepoint: {eval_timepoint}
+PATIENT: {pred['patient_name']}
+Date: {pred['eval_date']} | Clinician: {pred['clinician']} | Timepoint: {pred['eval_timepoint']}
 
 INPUTS
 ------
-Age: {age} yrs | Sex: {sex} | BMI: {bmi:.1f} kg/m²
-KL Grade: {kl_grade} | WOMAC Baseline: {womac_baseline}/100
-Symptom Duration: {duration:.1f} yrs
-Joint Alignment: {alignment}
-CRP: {crp:.1f} mg/L | Walk Speed: {walk_speed:.2f} m/s
+Age: {pred['age']} yrs | Sex: {pred['sex']} | BMI: {pred['bmi']:.1f} kg/m2
+KL Grade: {pred['kl_grade']} | WOMAC Baseline: {pred['womac_baseline']}/100
+Symptom Duration: {pred['duration']:.1f} yrs
+Joint Alignment: {pred['alignment']}
+CRP: {pred['crp']:.1f} mg/L | Walk Speed: {pred['walk_speed']:.2f} m/s
 
 PREDICTIONS (6-month WOMAC MCID probability)
 --------------------------------------------
 Plan A  Rehab Only:               {p1*100:.1f}%
-Plan B  + HA/PRP Injection:       {p2*100:.1f}%  (Δ +{delta_inj*100:.1f}%)
-Plan C  + Weight Loss ≥5%:        {p3*100:.1f}%  (Δ +{delta_wl*100:.1f}%)
+Plan B  + HA/PRP Injection:       {p2*100:.1f}%
+Plan C  + Weight Loss >=5%:       {p3*100:.1f}%
 
 TKA Risk (12-month):              {tka_risk*100:.1f}%
 
-Weight Loss Benefit for this patient: {weight_loss_benefit_tier(delta_total)}
-
-CLINICAL FLAGS
---------------
-HbA1c Status: {hba1c_flag}
-Psychological Status: {depression_flag}
+Weight Loss Benefit: {weight_loss_benefit_tier(delta_total)}
 
 REFERENCES
 ----------
-1. Weigl M et al. Osteoarthritis Cartilage 2006;14:726–735
-2. Riddle DL et al. (MOST) Arthritis Care Res 2010;62:951–959
-3. Bianco Prevot G et al. KSSTA 2025;33:2230–2236
+1. Weigl M et al. Osteoarthritis Cartilage 2006;14:726-735
+2. Riddle DL et al. (MOST) Arthritis Care Res 2010;62:951-959
+3. Bianco Prevot G et al. KSSTA 2025;33:2230-2236
 4. Frontiers in Physiology 2025;16:1678037
 5. Puzzitiello RN et al. AJSM 2024 (meta-analysis)
-6. Bliddal H et al. Osteoarthritis Cartilage 2005;13:20–27
-7. Messier SP et al. (IDEA) Arthritis Rheumatol 2018;70:1714–1721
+6. Bliddal H et al. Osteoarthritis Cartilage 2005;13:20-27
+7. Messier SP et al. (IDEA) Arthritis Rheumatol 2018;70:1714-1721
 8. Karasavvidis T et al. PMC 2021
 9. Goff AJ et al. PMC 2025
-
-DISCLAIMER
-----------
-This tool is for clinical decision support only. Predictions are based on
-published population-level data and have not been validated on local patient
-data. All clinical decisions must be made by qualified clinicians. Model
-parameters should be re-calibrated once ≥50 local cases are accumulated.
 {'='*60}
 """
     st.download_button(
         label=t("📄 下载文字报告 (.txt)", "📄 Download Report (.txt)"),
         data=report_txt,
-        file_name=f"KneeOA_Report_{patient_name}_{eval_date}.txt",
+        file_name=f"KneeOA_Report_{pred['patient_name']}_{pred['eval_date']}.txt",
         mime="text/plain",
         use_container_width=True
     )
