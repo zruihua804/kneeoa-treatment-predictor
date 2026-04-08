@@ -546,17 +546,43 @@ if st.button(f"🔮 {t('生成预测报告', 'Generate Prediction Report')}", ty
             str(datetime.now())
         ]
         try:
+            _ = st.secrets["gcp_service_account"]
+            st.info("✅ Step 1: gcp_service_account secret found")
+        except Exception as e:
+            st.error(f"❌ Step 1 FAILED — gcp_service_account missing: {e}")
+            st.stop()
+        try:
+            sheet_id = st.secrets["sheets"]["kneeoa_spreadsheet_id"]
+            st.info(f"✅ Step 2: sheet ID found → {sheet_id[:10]}...")
+        except Exception as e:
+            st.error(f"❌ Step 2 FAILED — kneeoa_spreadsheet_id missing: {e}")
+            st.stop()
+        try:
             scopes = ["https://www.googleapis.com/auth/spreadsheets",
                       "https://www.googleapis.com/auth/drive"]
             creds = Credentials.from_service_account_info(
                 st.secrets["gcp_service_account"], scopes=scopes)
+            st.info("✅ Step 3: credentials built OK")
+        except Exception as e:
+            st.error(f"❌ Step 3 FAILED — credentials error: {e}")
+            st.stop()
+        try:
             client = gspread.authorize(creds)
-            sheet = client.open_by_key(
-                st.secrets["sheets"]["kneeoa_spreadsheet_id"]).sheet1
+            st.info("✅ Step 4: gspread authorised OK")
+        except Exception as e:
+            st.error(f"❌ Step 4 FAILED — gspread auth error: {e}")
+            st.stop()
+        try:
+            sheet = client.open_by_key(sheet_id).sheet1
+            st.info("✅ Step 5: sheet opened OK")
+        except Exception as e:
+            st.error(f"❌ Step 5 FAILED — cannot open sheet: {e}")
+            st.stop()
+        try:
             sheet.append_row(row)
             st.success(t("✅ 记录已成功保存至 Google Sheets！", "✅ Record saved to Google Sheets!"))
         except Exception as e:
-            st.error(f"{t('❌ 保存失败：', '❌ Save failed: ')}{str(e)}")
+            st.error(f"❌ Step 6 FAILED — append_row error: {e}")
 
     # ── EXPORT REPORT ──────────────────────────────────
     report_txt = f"""
