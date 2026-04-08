@@ -1,6 +1,6 @@
 """
 Knee OA Conservative Treatment Response Predictor
-Built with literature-derived parameters
+Knee OA Treatment Predictor — Built with literature-derived parameters
 Model version: 1.0 | 2026
 """
 
@@ -141,7 +141,7 @@ with st.sidebar.expander(t("📚 模型文献依据", "📚 Model References"), 
 """, unsafe_allow_html=True)
 
 st.sidebar.markdown("---")
-st.sidebar.markdown(f"**{t('版本', 'Version')}** 1.0 | UP Clinic 优复门诊")
+st.sidebar.markdown(f"**{t('版本', 'Version')}** 1.0 ")
 st.sidebar.markdown(f"*{t('仅供临床辅助决策，不替代医生判断', 'For clinical decision support only')}*")
 
 # ─────────────────────────────────────────────
@@ -173,7 +173,8 @@ INTERCEPT = dict(
 )
 
 # TKA risk intercept (separate model; base TKA rate ~12% at 12mo for KL2-3)
-INTERCEPT_TKA = -3.20   # calibrated to 12% base rate
+# Calibrated so reference patient (KL2, BMI28, WOMAC45, age63, no varus) = 12%
+INTERCEPT_TKA = -10.167
 
 BETA_TKA = dict(
     age        =  0.040,
@@ -232,7 +233,7 @@ def weight_loss_benefit_tier(delta):
 # ─────────────────────────────────────────────
 st.markdown(f"""
 ## 🦵 {t('膝关节OA保守治疗疗效预测器', 'Knee OA Conservative Treatment Response Predictor')}
-**UP Clinic 优复门诊** ·  {t('基于文献参数的循证预测模型', 'Evidence-based prediction model')}
+{t('基于文献参数的循证预测模型', 'Evidence-based prediction model')}
 """)
 st.markdown("---")
 
@@ -560,7 +561,7 @@ if st.button(f"🔮 {t('生成预测报告', 'Generate Prediction Report')}", ty
     # ── EXPORT REPORT ──────────────────────────────────
     report_txt = f"""
 KNEE OA CONSERVATIVE TREATMENT RESPONSE PREDICTOR
-UP Clinic 优复门诊 — Report Version 1.0
+Knee OA Treatment Predictor — Report Version 1.0
 Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}
 {'='*60}
 
